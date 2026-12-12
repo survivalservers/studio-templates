@@ -1,0 +1,12 @@
+{
+	"name": "survival-servers-live-ops-dashboard",
+	"private": true,
+	"type": "module",
+	"description": "One page for your team: your Survival Servers Studio persistent servers, game servers and players right now.",
+	"license": "Apache-2.0",
+	"engines": { "node": ">=20" },
+	"scripts": {
+		"start": "node server.mjs",
+		"test": "node --test"
+	}
+}

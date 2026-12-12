@@ -1,0 +1,11 @@
+{
+	"name": "survival-servers-admin-tab",
+	"private": true,
+	"type": "module",
+	"description": "A custom tab for the Survival Servers Studio panel: players with Kick, Ban and Message, a Save button and the console's lines.",
+	"license": "Apache-2.0",
+	"engines": { "node": ">=20" },
+	"scripts": {
+		"test": "node --test"
+	}
+}

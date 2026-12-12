@@ -1,0 +1,12 @@
+{
+	"name": "survival-servers-matchmaker-hookup",
+	"private": true,
+	"type": "module",
+	"description": "Starts a Survival Servers Studio game server for each match your matchmaker makes, and hears when one crashes.",
+	"license": "Apache-2.0",
+	"engines": { "node": ">=20" },
+	"scripts": {
+		"start": "node server.mjs",
+		"test": "node --test"
+	}
+}

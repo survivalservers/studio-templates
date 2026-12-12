@@ -1,0 +1,1134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live player map</title>
+<!-- The Survival Servers starter kit, version 1 (Apache-2.0), inside this page: studio.css and studio.js, as they
+     are, so the page needs no other file. Change the page around the kit, not the kit. Two parts of the kit are not
+     here: its typefaces (the page uses the system font) and its flag pictures (StudioKit.flag cannot draw them here:
+     show a region's country as text). -->
+<style>
+/* studio.css, the studio panel's look.
+   The parts: ss-page, ss-card (ss-card-head), ss-stats with ss-stat (ss-stat-label, ss-stat-value, ss-stat-sub),
+   ss-table-wrap with ss-table, ss-pill and ss-dot (ok, warn, danger, info), ss-btn (primary, danger, quiet),
+   ss-field (ss-flabel, ss-input, ss-hint), ss-select (drawn by studio.js over a select with ss-input), ss-copy, ss-flag,
+   ss-empty, ss-row, ss-stack, ss-muted, ss-mono, ss-code.
+   The accent is gold, as in the panel. A page sets its own with --ss-accent and --ss-accent-ink, or
+   StudioKit.accent('#5b8cff') in studio.js, which picks readable words for the accent's buttons. */
+
+:root {
+	--ss-bg: #1d1e22;
+	--ss-bg-sunk: #18191c;
+	--ss-surface: #25262b;
+	--ss-surface-low: #232429;
+	--ss-surface-2: #2c2d33;
+	--ss-surface-3: #35363d;
+	--ss-pop: #2f3037;
+	--ss-line: rgba(255, 255, 255, 0.075);
+	--ss-line-2: rgba(255, 255, 255, 0.13);
+	--ss-text: #f3f3f5;
+	--ss-text-2: #c3c4cc;
+	--ss-text-3: #9a9ca7;
+	--ss-gold: #f4ab2a;
+	--ss-gold-hi: #ffc552;
+	--ss-gold-lo: #e08a1c;
+	--ss-gold-ink: #1c1403;
+	--ss-gold-soft: rgba(244, 171, 42, 0.12);
+	--ss-gold-line: rgba(244, 171, 42, 0.34);
+	--ss-green: #49c88d;
+	--ss-green-soft: rgba(73, 200, 141, 0.13);
+	--ss-blue: #62aaf6;
+	--ss-blue-soft: rgba(98, 170, 246, 0.14);
+	--ss-orange: #f2884a;
+	--ss-orange-soft: rgba(242, 136, 74, 0.14);
+	--ss-red: #f26463;
+	--ss-red-soft: rgba(242, 100, 99, 0.14);
+	--ss-red-text: #f57b7a;
+	--ss-red-line: rgba(242, 100, 99, 0.4);
+	--ss-grey-soft: rgba(255, 255, 255, 0.07);
+	--ss-r-s: 6px;
+	--ss-r-ctl: 8px;
+	--ss-r: 10px;
+	--ss-r-l: 14px;
+	--ss-shadow-1: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 2px rgba(0, 0, 0, 0.22);
+	--ss-shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 30px -12px rgba(0, 0, 0, 0.5);
+	--ss-font-display: 'Archivo', 'Geist', system-ui, sans-serif;
+	--ss-font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--ss-font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	--ss-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+	/* The accent: links, the primary button, focus rings, the main tile's number. Set --ss-accent (and --ss-accent-ink,
+	   the words on an accent button) to the studio's colour; the tint and the edge follow it. */
+	--ss-accent: var(--ss-gold);
+	--ss-accent-ink: var(--ss-gold-ink);
+	--ss-accent-soft: color-mix(in srgb, var(--ss-accent) 12%, transparent);
+	--ss-accent-line: color-mix(in srgb, var(--ss-accent) 34%, transparent);
+	color-scheme: dark;
+}
+
+/* ---------- the page ---------- */
+.ss-page {
+	margin: 0; background: var(--ss-bg); color: var(--ss-text);
+	font: 14px/1.5 var(--ss-font-ui); font-feature-settings: 'ss01', 'cv11';
+	-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
+}
+.ss-page :is(h1, h2, h3, h4) {
+	margin: 0 0 0.5em; font-family: var(--ss-font-display); font-stretch: 108%; font-weight: 650;
+	letter-spacing: -0.012em; line-height: 1.2; color: var(--ss-text);
+}
+.ss-page h1 { font-size: 26px; }
+.ss-page h2 { font-size: 18px; }
+.ss-page h3 { font-size: 15px; }
+.ss-page p { margin: 0 0 0.75em; color: var(--ss-text-2); }
+.ss-page a { color: var(--ss-accent); text-decoration: none; }
+.ss-page a:hover { text-decoration: underline; }
+.ss-page ::selection { background: var(--ss-accent-line); color: #fff; }
+.ss-page :focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+/* hidden always hides: a part with a display of its own (ss-empty is a grid, ss-row a flex) would otherwise still
+   show with the hidden attribute on it. Only ss- parts and what sits inside ss-page, as everywhere in this file. */
+.ss-page [hidden], [hidden][class^='ss-'], [hidden][class*=' ss-'] { display: none !important; }
+
+/* ---------- layout helpers ---------- */
+.ss-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ss-stack { display: grid; gap: 16px; }
+.ss-muted { color: var(--ss-text-3); }
+.ss-mono { font-family: var(--ss-font-mono); font-feature-settings: 'zero'; }
+
+/* ---------- cards ---------- */
+.ss-card {
+	box-sizing: border-box; min-width: 0; padding: 18px; border-radius: var(--ss-r-l); color: var(--ss-text);
+	background: linear-gradient(180deg, var(--ss-surface), var(--ss-surface-low)); box-shadow: var(--ss-shadow-1);
+	border: 1px solid var(--ss-line);
+}
+.ss-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 14px; }
+.ss-card-head :is(h1, h2, h3) { margin: 0; font-family: var(--ss-font-display); font-weight: 650; font-size: 16px; }
+
+/* ---------- number tiles ---------- */
+.ss-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
+.ss-stat {
+	box-sizing: border-box; min-width: 0; padding: 14px 16px; border-radius: var(--ss-r-l); border: 1px solid var(--ss-line);
+	background: linear-gradient(180deg, var(--ss-surface), var(--ss-surface-low)); box-shadow: var(--ss-shadow-1);
+}
+.ss-stat-label { display: block; font-size: 12.5px; font-weight: 500; color: var(--ss-text-3); }
+.ss-stat-value {
+	display: block; margin-top: 6px; font-family: var(--ss-font-display); font-weight: 720; font-stretch: 112%;
+	font-size: 30px; line-height: 1.05; letter-spacing: -0.02em; color: var(--ss-text); font-variant-numeric: tabular-nums;
+}
+.ss-stat-value small { font-family: var(--ss-font-ui); font-stretch: normal; font-weight: 550; font-size: 14px; color: var(--ss-text-3); letter-spacing: 0; }
+.ss-stat-sub { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ss-text-3); }
+.ss-stat.main {
+	background: linear-gradient(90deg, transparent, var(--ss-accent-line), transparent) top / 100% 1px no-repeat, linear-gradient(180deg, var(--ss-surface), var(--ss-surface-low));
+}
+.ss-stat.main .ss-stat-value { color: var(--ss-accent); }
+
+/* ---------- tables ---------- */
+/* One line per cell, as in the panel: a table never breaks a name word by word to fit. A cell of long text takes the
+   class "wrap". A table wider than its box keeps every column and swipes sideways inside ss-table-wrap. studio.js
+   marks such a wrap "scrolls": its right edge fades while more of the table is that way (until "at-end"). Where the
+   first column leaves room to swipe the rest it is marked "pinned" too, and the names stay in view. The pinned cells
+   are painted in the colour under the table: the card's, or the page's outside a card (on a background of your own,
+   set --ss-table-under to its colour on the table or anything around it). Without the script the table still swipes,
+   with no pin and no fade. The wrap is a grid of one column that asks for no width of its own, so inside a grid or
+   a flex row of the page's own a wide table swipes in its box and never pushes the page wide. */
+.ss-table-wrap {
+	position: relative; display: grid; grid-template-columns: minmax(0, 1fr); max-width: 100%;
+	overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+}
+/* the keyboard's ring inside the box: the fade below hides everything outside it */
+.ss-table-wrap:focus-visible { outline-offset: -2px; }
+.ss-card { --ss-table-under: color-mix(in srgb, var(--ss-surface), var(--ss-surface-low)); }
+.ss-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; color: var(--ss-text); }
+.ss-table :is(th, td) { white-space: nowrap; }
+.ss-table th {
+	padding: 9px 12px; text-align: left; font-weight: 550; font-size: 12.5px; color: var(--ss-text-3);
+	border-bottom: 1px solid var(--ss-line-2);
+}
+.ss-table td { padding: 10px 12px; border-bottom: 1px solid var(--ss-line); vertical-align: middle; }
+.ss-table td.wrap { min-width: 16em; white-space: normal; overflow-wrap: anywhere; }
+.ss-table tbody tr:last-child td { border-bottom: 0; }
+.ss-table tbody tr:hover td { background: var(--ss-grey-soft); }
+.ss-table :is(th, td).num { text-align: right; font-variant-numeric: tabular-nums; }
+.ss-table-wrap.scrolls:not(.at-end) {
+	-webkit-mask-image: linear-gradient(90deg, black calc(100% - 44px), transparent);
+	mask-image: linear-gradient(90deg, black calc(100% - 44px), transparent);
+}
+.ss-table-wrap.pinned .ss-table :is(th, td):first-child {
+	position: sticky; left: 0; z-index: 1; background: var(--ss-table-under, var(--ss-bg));
+	box-shadow: inset -1px 0 0 var(--ss-line-2), 8px 0 12px -10px rgba(0, 0, 0, 0.7);
+}
+/* the row's hover tint, on the pinned cell's own colour (ss-grey-soft is 7% white) */
+.ss-table-wrap.pinned .ss-table tbody tr:hover td:first-child { background: color-mix(in srgb, #fff 7%, var(--ss-table-under, var(--ss-bg))); }
+
+/* ---------- pills and dots: a tint of their own colour ---------- */
+.ss-pill {
+	display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px;
+	font-weight: 550; line-height: 18px; white-space: nowrap; color: var(--ss-text-2); background: var(--ss-grey-soft);
+}
+.ss-pill.ok { color: var(--ss-green); background: var(--ss-green-soft); }
+.ss-pill.warn { color: var(--ss-orange); background: var(--ss-orange-soft); }
+.ss-pill.danger { color: var(--ss-red-text); background: var(--ss-red-soft); }
+.ss-pill.info { color: var(--ss-blue); background: var(--ss-blue-soft); }
+.ss-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ss-text-3); }
+.ss-dot.ok { background: var(--ss-green); box-shadow: 0 0 0 3px rgba(73, 200, 141, 0.2); }
+.ss-dot.warn { background: var(--ss-orange); }
+.ss-dot.danger { background: var(--ss-red); }
+.ss-dot.info { background: var(--ss-blue); }
+
+/* ---------- buttons: raised off the card; the page's one primary takes the accent ---------- */
+.ss-btn {
+	display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: 36px;
+	padding: 0 14px; border: 0; border-radius: var(--ss-r-ctl); font: 550 13.5px/1 var(--ss-font-ui); cursor: pointer;
+	white-space: nowrap; text-decoration: none; color: var(--ss-text); background: var(--ss-surface-2);
+	box-shadow: inset 0 0 0 1px var(--ss-line-2), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+	transition: background-color 0.15s, box-shadow 0.15s, color 0.15s, transform 0.15s var(--ss-ease);
+}
+.ss-btn:hover:not(:disabled) { background-color: var(--ss-surface-3); text-decoration: none; }
+.ss-btn:active:not(:disabled) { transform: translateY(1px); }
+.ss-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.ss-btn.primary {
+	font-weight: 650; color: var(--ss-accent-ink); background: var(--ss-accent);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+}
+.ss-btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ss-accent) 88%, #fff); }
+.ss-btn.danger { color: #ffd9d8; background: rgba(242, 100, 99, 0.16); box-shadow: inset 0 0 0 1px var(--ss-red-line); }
+.ss-btn.danger:hover:not(:disabled) { background: rgba(242, 100, 99, 0.26); }
+.ss-btn.quiet { color: var(--ss-accent); background: transparent; box-shadow: none; }
+.ss-btn.quiet:hover:not(:disabled) { background: var(--ss-accent-soft); box-shadow: inset 0 0 0 1px var(--ss-accent-line); }
+
+/* ---------- fields: a sunk well for typing ---------- */
+.ss-field { display: grid; gap: 6px; min-width: 0; }
+.ss-flabel { font-size: 13px; font-weight: 550; color: var(--ss-text); }
+.ss-hint { font-size: 12.5px; color: var(--ss-text-3); }
+.ss-input {
+	box-sizing: border-box; width: 100%; min-height: 36px; padding: 7px 11px; border-radius: var(--ss-r-ctl);
+	border: 1px solid var(--ss-line-2); background: var(--ss-bg-sunk); color: var(--ss-text); font: 14px/1.4 var(--ss-font-ui);
+}
+.ss-input::placeholder { color: var(--ss-text-3); }
+.ss-input:focus { outline: none; border-color: var(--ss-accent-line); box-shadow: 0 0 0 3px var(--ss-accent-soft); }
+select.ss-input { appearance: none; padding-right: 32px; background: var(--ss-surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239a9ca7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center; }
+/* Phones zoom into a field with words under 16 px: fields take 16 px there. */
+@media (hover: none) and (pointer: coarse), (max-width: 900px) { .ss-input { font-size: 16px; } }
+
+/* ---------- a dropdown: the browser's own list cannot be styled, so studio.js draws the panel's over a select with
+   ss-input (data-ss-native keeps the browser's). The select stays in the page, hidden, with its value, its form field
+   and its change event. The open list lies over everything (the top layer, where the browser has it), under its
+   field or above it when the room is there; past 10 choices it has a search box. ---------- */
+.ss-select { position: relative; min-width: 0; }
+.ss-select-btn {
+	box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 7px 11px;
+	border-radius: var(--ss-r-ctl); border: 1px solid var(--ss-line-2); background: var(--ss-surface-2); color: var(--ss-text);
+	font: 14px/1.4 var(--ss-font-ui); text-align: left; cursor: pointer;
+}
+.ss-select-btn > span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-select-btn > span:empty::before { content: '\a0'; }
+.ss-select-btn::after { content: ''; flex: none; width: 12px; height: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239a9ca7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center; transition: transform .15s ease; }
+.ss-select-btn:hover:not(:disabled) { background-color: var(--ss-surface-3); }
+.ss-select-btn:focus-visible, .ss-select-btn[aria-expanded='true'] { outline: none; border-color: var(--ss-accent-line); box-shadow: 0 0 0 3px var(--ss-accent-soft); }
+.ss-select-btn[aria-expanded='true']::after { transform: rotate(180deg); }
+.ss-select-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ss-select-menu {
+	position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; box-sizing: border-box; display: flex; flex-direction: column;
+	min-width: 100%; max-width: min(360px, calc(100vw - 24px)); max-height: 300px; margin: 0; padding: 0; overflow: hidden;
+	border: 0; border-radius: var(--ss-r); background: var(--ss-pop); color: var(--ss-text-2);
+	box-shadow: var(--ss-shadow-2), inset 0 0 0 1px var(--ss-line-2);
+}
+.ss-select-menu[popover] { position: fixed; inset: auto; min-width: 0; }
+.ss-select-find { flex: none; padding: 8px; border-bottom: 1px solid var(--ss-line); }
+.ss-select-find > .ss-input { min-height: 32px; padding: 5px 9px; }
+/* no browser clear cross in the list's search, as in the panel's lists: Escape closes, and the search starts empty each time */
+.ss-select-find > input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.ss-select-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 6px; list-style: none; }
+.ss-select-opt {
+	box-sizing: border-box; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 12px; border-radius: var(--ss-r-s);
+	font: 14px/1.25 var(--ss-font-ui); white-space: nowrap; cursor: pointer;
+}
+.ss-select-opt[data-active] { background: var(--ss-grey-soft); color: var(--ss-text); }
+.ss-select-opt[aria-selected='true'] { color: var(--ss-text); }
+.ss-select-opt > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the tick in the page's accent (StudioKit.accent), drawn through a mask */
+.ss-select-opt[aria-selected='true']::after {
+	content: ''; flex: none; margin-left: auto; width: 12px; height: 12px; background: var(--ss-accent);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") no-repeat center / 12px 12px;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") no-repeat center / 12px 12px;
+}
+.ss-select-opt[aria-disabled='true'] { opacity: .45; cursor: default; }
+.ss-select-none { padding: 10px 12px; color: var(--ss-text-3); font-size: 13px; }
+/* a required select left empty: the browser's own words under the field, and its edge in red */
+.ss-select-btn[aria-invalid='true'] { border-color: var(--ss-red-line); }
+.ss-select-btn[aria-invalid='true']:focus-visible, .ss-select-btn[aria-invalid='true'][aria-expanded='true'] { border-color: var(--ss-red); box-shadow: 0 0 0 3px var(--ss-red-soft); }
+.ss-select-error { font-size: 12.5px; color: var(--ss-red-text); }
+@media (hover: none) and (pointer: coarse), (max-width: 900px) { .ss-select-btn { font-size: 16px; } .ss-select-opt { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .ss-select-btn::after { transition: none; } }
+
+/* ---------- an address to copy (studio.js copies it on click) ---------- */
+.ss-copy {
+	display: inline-flex; align-items: center; gap: 8px; max-width: 100%; box-sizing: border-box; padding: 4px 10px;
+	border: 0; border-radius: var(--ss-r-s); font: 13px/1.5 var(--ss-font-mono); font-feature-settings: 'zero';
+	color: var(--ss-text); background: var(--ss-grey-soft); box-shadow: inset 0 0 0 1px var(--ss-line); cursor: copy;
+	overflow-wrap: anywhere; text-align: left;
+}
+.ss-copy:hover { box-shadow: inset 0 0 0 1px var(--ss-accent-line); }
+.ss-copy::after { content: 'Copy'; flex: none; font: 550 11.5px/1 var(--ss-font-ui); color: var(--ss-text-3); }
+.ss-copy[data-copied]::after { content: 'Copied'; color: var(--ss-green); }
+/* In a table an address stays on one line, and the table scrolls sideways on a narrow screen (ss-table-wrap): a table
+   squeezes its widest columns first, which would otherwise break the address one letter per line. */
+.ss-table .ss-copy { overflow-wrap: normal; white-space: nowrap; }
+
+/* ---------- a region's flag (studio.js: StudioKit.flag('DE')) ---------- */
+.ss-flag {
+	display: inline-block; width: 1.333em; height: 1em; flex: none; border-radius: 2px; object-fit: cover;
+	vertical-align: -0.125em; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+span.ss-flag { width: auto; height: auto; padding: 0 4px; font: 600 10.5px/1.5 var(--ss-font-mono); color: var(--ss-text-2); background: var(--ss-grey-soft); }
+
+/* ---------- nothing to show yet ---------- */
+.ss-empty { display: grid; justify-items: center; gap: 6px; padding: 36px 16px; text-align: center; color: var(--ss-text-3); }
+.ss-empty strong { font-family: var(--ss-font-display); font-stretch: 104%; font-weight: 650; font-size: 15px; color: var(--ss-text); }
+.ss-empty p { max-width: 42ch; margin: 0; }
+
+/* ---------- code ---------- */
+.ss-code {
+	margin: 0; padding: 12px 14px; overflow-x: auto; border-radius: var(--ss-r); background: var(--ss-bg-sunk);
+	border: 1px solid var(--ss-line); font: 12.5px/1.6 var(--ss-font-mono); font-feature-settings: 'zero'; color: var(--ss-text-2);
+}
+
+@media (max-width: 519px) {
+	.ss-card { padding: 14px; }
+	.ss-stat-value { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.ss-btn { transition: none; }
+	.ss-btn:active:not(:disabled) { transform: none; }
+}
+</style>
+<script>
+/* Survival Servers Studio starter kit, version 1: studio.js (goes with studio.css). Apache-2.0.
+   One small script with no dependencies, for pages a studio builds by hand or with an AI tool. It adds StudioKit:
+
+     StudioKit.status('running')        -> { tone: 'ok', label: 'Running' }   (a game server's or persistent server's state)
+     StudioKit.pill('running')          -> <span class="ss-pill ok">Running</span>
+     StudioKit.players(12, 64)          -> "12 / 64"
+     StudioKit.flag('DE')               -> the region's flag (a region's `country`), or its two letters when there is none
+     StudioKit.escape(name)             -> the text made safe to put in HTML (player names and chat are game-made text)
+     StudioKit.copy(text)               -> copies; any element with class ss-copy or a data-ss-copy value copies on click
+     StudioKit.accent('#5b8cff')        -> the page's accent, with readable words on its buttons
+     StudioKit.api({ token, base, renew }) -> .get(path, query), .post(path, body, { idempotencyKey }), .patch, .delete
+     StudioKit.dropdowns()              -> the panel's own list over every select with ss-input (done by itself on
+                                           load and when the page adds one; data-ss-native keeps the browser's)
+
+   api() never takes a secret API key (gsk_...): a key in a web page is a key anyone can read. It takes only a token
+   meant for browsers, which a studio's backend gets for its page. Every answer that is not a success throws an Error
+   with the API's own words (error.detail), its HTTP status (error.status) and its code (error.code).
+   A browser token works only at the API location that made it: pass the token's api_base as base, and a renew
+   function that asks your backend for a new token, which the kit uses once if that location stops answering.
+
+   It also looks after tables with nothing to call: a table wider than its ss-table-wrap swipes sideways with its
+   cut edge faded, its first column kept in view where there is room, and the keyboard can reach it. */
+(function (root) {
+	'use strict';
+
+	var VERSION = '1.1.0';
+	var API = 'https://studio.survivalservers.com';
+
+	// The panel's words and colours for each state (both game servers and persistent servers).
+	var STATUS = {
+		starting: { tone: 'info', label: 'Starting' },
+		running: { tone: 'ok', label: 'Running' },
+		stopping: { tone: 'warn', label: 'Stopping' },
+		stopped: { tone: 'neutral', label: 'Stopped' },
+		moving: { tone: 'warn', label: 'Moving' },
+		failed: { tone: 'danger', label: 'Failed' },
+		paused: { tone: 'neutral', label: 'Paused' },
+		resuming: { tone: 'info', label: 'Resuming' },
+	};
+
+	// Every country's flag in flags/ (the panel's set: flag-icons 7.5.0, flags/SOURCE.txt), by its two-letter code.
+	var FLAGS = [
+		'AD', 'AE', 'AF', 'AG', 'AI', 'AL', 'AM', 'AO', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AW', 'AX', 'AZ', 'BA', 'BB',
+		'BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ', 'BL', 'BM', 'BN', 'BO', 'BQ', 'BR', 'BS', 'BT', 'BV', 'BW', 'BY',
+		'BZ', 'CA', 'CC', 'CD', 'CF', 'CG', 'CH', 'CI', 'CK', 'CL', 'CM', 'CN', 'CO', 'CR', 'CU', 'CV', 'CW', 'CX',
+		'CY', 'CZ', 'DE', 'DJ', 'DK', 'DM', 'DO', 'DZ', 'EC', 'EE', 'EG', 'EH', 'ER', 'ES', 'ET', 'FI', 'FJ', 'FK',
+		'FM', 'FO', 'FR', 'GA', 'GB', 'GD', 'GE', 'GF', 'GG', 'GH', 'GI', 'GL', 'GM', 'GN', 'GP', 'GQ', 'GR', 'GS',
+		'GT', 'GU', 'GW', 'GY', 'HK', 'HM', 'HN', 'HR', 'HT', 'HU', 'ID', 'IE', 'IL', 'IM', 'IN', 'IO', 'IQ', 'IR',
+		'IS', 'IT', 'JE', 'JM', 'JO', 'JP', 'KE', 'KG', 'KH', 'KI', 'KM', 'KN', 'KP', 'KR', 'KW', 'KY', 'KZ', 'LA',
+		'LB', 'LC', 'LI', 'LK', 'LR', 'LS', 'LT', 'LU', 'LV', 'LY', 'MA', 'MC', 'MD', 'ME', 'MF', 'MG', 'MH', 'MK',
+		'ML', 'MM', 'MN', 'MO', 'MP', 'MQ', 'MR', 'MS', 'MT', 'MU', 'MV', 'MW', 'MX', 'MY', 'MZ', 'NA', 'NC', 'NE',
+		'NF', 'NG', 'NI', 'NL', 'NO', 'NP', 'NR', 'NU', 'NZ', 'OM', 'PA', 'PE', 'PF', 'PG', 'PH', 'PK', 'PL', 'PM',
+		'PN', 'PR', 'PS', 'PT', 'PW', 'PY', 'QA', 'RE', 'RO', 'RS', 'RU', 'RW', 'SA', 'SB', 'SC', 'SD', 'SE', 'SG',
+		'SH', 'SI', 'SJ', 'SK', 'SL', 'SM', 'SN', 'SO', 'SR', 'SS', 'ST', 'SV', 'SX', 'SY', 'SZ', 'TC', 'TD', 'TF',
+		'TG', 'TH', 'TJ', 'TK', 'TL', 'TM', 'TN', 'TO', 'TR', 'TT', 'TV', 'TW', 'TZ', 'UA', 'UG', 'UM', 'US', 'UY',
+		'UZ', 'VA', 'VC', 'VE', 'VG', 'VI', 'VN', 'VU', 'WF', 'WS', 'YE', 'YT', 'ZA', 'ZM', 'ZW'
+	];
+
+	var doc = root.document;
+
+	// Where this script was loaded from, so the flags are found beside it wherever the kit is served.
+	var here = (function () {
+		var s = doc && doc.currentScript && doc.currentScript.src;
+		return s ? s.replace(/[^/]*$/, '') : '';
+	})();
+
+	function plainWord(s) {
+		var t = String(s).replace(/[_.]/g, ' ');
+		return t.charAt(0).toUpperCase() + t.slice(1);
+	}
+
+	function status(s) {
+		var known = Object.prototype.hasOwnProperty.call(STATUS, s) ? STATUS[s] : null;
+		return known ? { tone: known.tone, label: known.label } : { tone: 'neutral', label: plainWord(s == null ? '' : s) };
+	}
+
+	function pill(s) {
+		var st = status(s);
+		var el = doc.createElement('span');
+		el.className = st.tone === 'neutral' ? 'ss-pill' : 'ss-pill ' + st.tone;
+		el.textContent = st.label;
+		return el;
+	}
+
+	function count(n) {
+		var v = Number(n);
+		return isFinite(v) ? v.toLocaleString('en-US') : '0';
+	}
+
+	function players(n, max) {
+		return max == null ? count(n) : count(n) + ' / ' + count(max);
+	}
+
+	function flag(country) {
+		var cc = String(country == null ? '' : country).toUpperCase();
+		if (!/^[A-Z]{2}$/.test(cc)) cc = '';
+		var el;
+		if (cc && FLAGS.indexOf(cc) >= 0) {
+			el = doc.createElement('img');
+			el.src = here + 'flags/' + cc.toLowerCase() + '.svg';
+			el.alt = cc;
+			el.width = 16;
+			el.height = 12;
+		} else {
+			el = doc.createElement('span');
+			el.textContent = cc || '?';
+		}
+		el.className = 'ss-flag';
+		return el;
+	}
+
+	var HTML = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+	function escape(s) {
+		return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return HTML[c]; });
+	}
+
+	// One polite live region, so a screen reader hears "Copied".
+	var live;
+	function announce(words) {
+		if (!doc || !doc.body) return;
+		if (!live) {
+			live = doc.createElement('span');
+			live.setAttribute('aria-live', 'polite');
+			live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+			doc.body.appendChild(live);
+		}
+		live.textContent = '';
+		live.textContent = words;
+	}
+
+	function copy(text) {
+		var t = String(text == null ? '' : text);
+		var nav = root.navigator;
+		if (nav && nav.clipboard && nav.clipboard.writeText) {
+			return nav.clipboard.writeText(t).then(
+				function () { announce('Copied'); return true; },
+				function () { return false; }
+			);
+		}
+		// Older browsers and pages that are not https: a hidden field and the copy command.
+		var ok = false;
+		if (doc && doc.body) {
+			var f = doc.createElement('textarea');
+			f.value = t;
+			f.setAttribute('readonly', '');
+			f.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+			doc.body.appendChild(f);
+			f.select();
+			try { ok = doc.execCommand('copy'); } catch (e) { ok = false; }
+			doc.body.removeChild(f);
+		}
+		if (ok) announce('Copied');
+		return Promise.resolve(ok);
+	}
+
+	function onCopyClick(e) {
+		var el = e.target && e.target.closest ? e.target.closest('.ss-copy, [data-ss-copy]') : null;
+		if (!el) return;
+		var text = el.getAttribute('data-ss-copy');
+		copy(text != null && text !== '' ? text : el.textContent.trim()).then(function (ok) {
+			if (!ok) return;
+			el.setAttribute('data-copied', '');
+			setTimeout(function () { el.removeAttribute('data-copied'); }, 1500);
+		});
+	}
+
+	// The words on an accent button: the darker or the lighter, whichever reads better on the accent.
+	function luminance(hex) {
+		var h = hex.length === 4 ? hex.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3') : hex;
+		var c = [1, 3, 5].map(function (i) {
+			var v = parseInt(h.substr(i, 2), 16) / 255;
+			return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+		});
+		return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+	}
+	function contrast(a, b) {
+		return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+	}
+	function accent(hex) {
+		if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(hex))) return false;
+		var l = luminance(hex);
+		var ink = contrast(l, luminance('#1c1403')) >= contrast(l, 1) ? '#1c1403' : '#ffffff';
+		if (doc && doc.documentElement) {
+			doc.documentElement.style.setProperty('--ss-accent', hex);
+			doc.documentElement.style.setProperty('--ss-accent-ink', ink);
+		}
+		return ink;
+	}
+
+	// A browser token works only at the location that made it: the page sends
+	// its calls to the address in the token's answer (api_base), which is our API's own host with the location's name in
+	// front (https://<location>.<host>). api() takes no other address, so a page never sends its token elsewhere.
+	var API_HOST = API.slice('https://'.length);
+	var LOCATION = /^[a-z][a-z0-9-]{1,40}$/;
+	var notOurs = 'StudioKit.api sends a browser token only to our API: give it the token and the api_base from the same answer.';
+	var renewed = false;
+	function ourBase(b) {
+		var s = String(b || '').replace(/\/+$/, '');
+		if (s.indexOf('https://') !== 0) return null;
+		var host = s.slice('https://'.length);
+		var dot = host.indexOf('.');
+		if (host === API_HOST || (dot > 0 && LOCATION.test(host.slice(0, dot)) && host.slice(dot + 1) === API_HOST)) return s;
+		return null;
+	}
+
+	function api(opts) {
+		var o = opts || {};
+		var token = String(o.token || '');
+		if (/^gsk_/.test(token)) {
+			throw new Error('A secret API key never goes in a web page: anyone who opens the page can read it. Keep the key on your backend and give the page a browser token.');
+		}
+		if (!token) throw new Error('StudioKit.api needs a token.');
+		var base = ourBase(o.base || API);
+		if (!base) throw new Error(notOurs);
+		var renew = typeof o.renew === 'function' ? o.renew : null;
+		var fetcher = o.fetch || root.fetch;
+
+		// A new token from the studio's backend, once per page load for every api() on the page: its token and the
+		// address of the location that made it (its api_base), checked as the first one was.
+		function repin() {
+			renewed = true;
+			return Promise.resolve(renew()).then(function (t) {
+				var next = String((t && t.token) || '');
+				var nextBase = ourBase(t && t.api_base);
+				if (!next || /^gsk_/.test(next) || !nextBase) throw new Error(notOurs);
+				token = next;
+				base = nextBase;
+			});
+		}
+
+		function call(method, path, body, extra, again) {
+			var retry = function () {
+				return !again && renew && !renewed ? repin().then(function () { return call(method, path, body, extra, true); }) : null;
+			};
+			var p = String(path);
+			if (p.charAt(0) !== '/') p = '/' + p;
+			var headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+			var init = { method: method, headers: headers };
+			if (body !== undefined) {
+				headers['Content-Type'] = 'application/json';
+				init.body = JSON.stringify(body);
+			}
+			if (extra && extra.idempotencyKey) headers['Idempotency-Key'] = String(extra.idempotencyKey);
+			return fetcher(base + p, init).then(function (r) {
+				if (r.status === 401) {
+					var renewing = retry();
+					if (renewing) return renewing;
+				}
+				if (r.status === 204) return null;
+				return r.text().then(function (text) {
+					var data = null;
+					if (text) {
+						try { data = JSON.parse(text); } catch (e) { data = null; }
+					}
+					if (r.ok) return data;
+					var err = new Error((data && (data.detail || data.title)) || 'The API answered ' + r.status + '.');
+					err.status = r.status;
+					err.code = data && data.code;
+					err.detail = data && data.detail;
+					throw err;
+				});
+			}, function (failed) {
+				// No answer at all (the location is down or out of reach): one new token, at wherever the backend's call lands.
+				var renewing = retry();
+				if (renewing) return renewing;
+				throw failed;
+			});
+		}
+
+		function withQuery(path, query) {
+			if (!query) return path;
+			var parts = [];
+			Object.keys(query).forEach(function (k) {
+				var v = query[k];
+				if (v == null) return;
+				(Array.isArray(v) ? v : [v]).forEach(function (x) { parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(x)); });
+			});
+			return parts.length ? path + (path.indexOf('?') >= 0 ? '&' : '?') + parts.join('&') : path;
+		}
+
+		return {
+			get: function (path, query) { return call('GET', withQuery(path, query)); },
+			post: function (path, body, extra) { return call('POST', path, body === undefined ? {} : body, extra); },
+			patch: function (path, body, extra) { return call('PATCH', path, body === undefined ? {} : body, extra); },
+			delete: function (path, extra) { return call('DELETE', path, undefined, extra); },
+		};
+	}
+
+	// Tables on a narrow screen. A table wider than its ss-table-wrap swipes sideways, and the wrap is marked for
+	// studio.css: "scrolls" while the table is wider than it, "at-end" once it is swiped to its end (the right edge
+	// fades between the two, so a cut column reads as "more that way"), and "pinned" where the first column leaves
+	// room to see each of the others whole beside it (the names then stay in view). A wrap that scrolls can be
+	// reached and scrolled from the keyboard, named after the table's caption or its card's heading; a tabindex, role
+	// or name the page gave it is left alone. Marked again whenever a table or its wrap changes size or is put on
+	// the page.
+	function markTable(wrap) {
+		var room = wrap.clientWidth;
+		var scrolls = wrap.scrollWidth > room + 1;
+		var pinned = false;
+		if (scrolls) {
+			var row = wrap.querySelector('.ss-table tr');
+			var cells = row ? row.children : [];
+			var widest = 0;
+			for (var i = 1; i < cells.length; i++) widest = Math.max(widest, cells[i].offsetWidth);
+			pinned = cells.length > 1 && cells[0].offsetWidth + widest <= room;
+		}
+		wrap.classList.toggle('scrolls', scrolls);
+		wrap.classList.toggle('at-end', scrolls && wrap.scrollLeft + room >= wrap.scrollWidth - 1);
+		wrap.classList.toggle('pinned', pinned);
+		if (scrolls && !wrap.ssReach) {
+			var card = wrap.closest('.ss-card');
+			var title = wrap.querySelector('caption') || (card && card.querySelector('.ss-card-head h1, .ss-card-head h2, .ss-card-head h3'));
+			var name = title ? title.textContent.trim() : '';
+			var reach = {
+				tabindex: '0',
+				role: 'region',
+				'aria-label': (name || 'Table') + ', scrolls sideways',
+			};
+			if (wrap.hasAttribute('aria-labelledby')) delete reach['aria-label'];
+			wrap.ssReach = Object.keys(reach).filter(function (k) { return !wrap.hasAttribute(k); });
+			wrap.ssReach.forEach(function (k) { wrap.setAttribute(k, reach[k]); });
+		} else if (!scrolls && wrap.ssReach) {
+			wrap.ssReach.forEach(function (k) { wrap.removeAttribute(k); });
+			wrap.ssReach = null;
+		}
+	}
+
+	var sizes = root.ResizeObserver
+		? new root.ResizeObserver(function (entries) {
+			entries.forEach(function (e) {
+				var wrap = e.target.closest('.ss-table-wrap');
+				if (wrap) markTable(wrap);
+			});
+		})
+		: null;
+	function watch(el) {
+		if (!sizes || !el || el.ssWatched) return;
+		el.ssWatched = true;
+		sizes.observe(el);
+	}
+	function markTables() {
+		var wraps = doc.querySelectorAll('.ss-table-wrap');
+		for (var i = 0; i < wraps.length; i++) {
+			watch(wraps[i]);
+			watch(wraps[i].querySelector('.ss-table'));
+			markTable(wraps[i]);
+		}
+	}
+	// once a frame at most, however many changes the page makes in it
+	var marking = false;
+	function markSoon() {
+		if (marking) return;
+		marking = true;
+		var run = function () {
+			marking = false;
+			markTables();
+			dropdowns();
+		};
+		if (root.requestAnimationFrame) root.requestAnimationFrame(run);
+		else setTimeout(run, 50);
+	}
+	function onTableScroll(e) {
+		var t = e.target;
+		if (t && t.classList && t.classList.contains('ss-table-wrap')) markTable(t);
+	}
+
+
+	// Dropdowns. The browser's own list cannot be styled, so a select with class ss-input gets the panel's: a button
+	// that shows the choice and a list that opens over everything (the top layer, where the browser has it) under the
+	// field, or above it when the room is there. The select stays in the page, hidden: its value, its form field and
+	// its change event work as before, a value set in code shows at once, and options the page adds or takes away are
+	// read again, a form's reset shows at once, and a required one left empty says why under itself. Keys: arrows, Home
+	// and End, Enter or Space to pick, Escape to close, a letter to jump; past 10 choices a search box on top finds one
+	// with or without accents. data-ss-native on a select keeps the browser's. Two things stay the browser's: an
+	// option's selected set in code (set select.value) and select.focus() (focus the button before it).
+	var FIND_PAST = 10;
+	var picks = 0;
+	function fold(s) {
+		s = String(s == null ? '' : s).toLowerCase();
+		return s.normalize ? s.normalize('NFD').replace(/[̀-ͯ]/g, '') : s;
+	}
+	function fire(el, type) {
+		var e;
+		try { e = new root.Event(type, { bubbles: true }); } catch (x) { e = doc.createEvent('Event'); e.initEvent(type, true, false); }
+		el.dispatchEvent(e);
+	}
+	// A form being sent (a submit button, Enter in its field, or the page's own reportValidity or requestSubmit): only
+	// then does a required dropdown left empty say why. A page that only asks (checkValidity) gets no words and keeps
+	// its focus, as with the browser's own.
+	var sending = false, watching = false;
+	function send() {
+		if (sending) return;
+		sending = true;
+		root.setTimeout(function () { sending = false; }, 0);
+	}
+	function watchSends(form) {
+		if (!watching) {
+			watching = true;
+			doc.addEventListener('click', function (e) {
+				var t = e.target && e.target.closest ? e.target.closest('button, input') : null;
+				if (t && t.form && (t.type === 'submit' || t.type === 'image')) send();
+			}, true);
+			doc.addEventListener('keydown', function (e) {
+				var t = e.target;
+				if (e.key === 'Enter' && t && t.form && t.tagName === 'INPUT') send();
+			}, true);
+		}
+		if (!form || form.ssSends) return;
+		form.ssSends = true;
+		['reportValidity', 'requestSubmit'].forEach(function (k) {
+			var own = form[k];
+			if (typeof own === 'function') form[k] = function () { send(); return own.apply(form, arguments); };
+		});
+	}
+	// A label's own words, without the choices of a select inside it.
+	function words(label) {
+		var c = label.cloneNode(true);
+		var inner = c.querySelectorAll('select, button, input, textarea');
+		for (var i = 0; i < inner.length; i++) inner[i].parentNode.removeChild(inner[i]);
+		return c.textContent.replace(/\s+/g, ' ').trim();
+	}
+	function dropdown(sel) {
+		if (sel.ssPick || sel.multiple || sel.hasAttribute('data-ss-native') || !sel.parentNode) return;
+		var id = 'ss-pick-' + (++picks);
+		// Its name, read before the button goes in: a label around the select names its first field, the button after.
+		var fieldLabel = sel.labels && sel.labels[0];
+		var named = fieldLabel && fieldLabel.querySelector ? fieldLabel.querySelector('.ss-flabel') : null;
+		var by = sel.getAttribute('aria-labelledby');
+		var said = sel.getAttribute('aria-label') || (fieldLabel && !named ? words(fieldLabel) : '');
+		var wrap = doc.createElement('div');
+		var btn = doc.createElement('button');
+		var face = doc.createElement('span');
+		wrap.className = 'ss-select';
+		btn.type = 'button';
+		btn.className = 'ss-select-btn';
+		btn.id = id;
+		btn.setAttribute('role', 'combobox');
+		btn.setAttribute('aria-haspopup', 'listbox');
+		btn.setAttribute('aria-expanded', 'false');
+		btn.setAttribute('aria-controls', id + '-list');
+		btn.appendChild(face);
+		sel.parentNode.insertBefore(wrap, sel);
+		wrap.appendChild(btn);
+		wrap.appendChild(sel);
+		sel.hidden = true;
+		sel.tabIndex = -1;
+		sel.ssPick = true;
+		// Named as the browser names a field: its aria-labelledby, its aria-label, then its label (the ss-flabel in it, or
+		// the label's own words); the list takes the same name.
+		if (named && !by && !sel.getAttribute('aria-label')) {
+			if (!named.id) named.id = id + '-label';
+			by = named.id;
+		}
+		if (by) btn.setAttribute('aria-labelledby', by + ' ' + id);
+		else if (said) btn.setAttribute('aria-label', said);
+		// a label kept apart (for=) still points at the hidden select: a click on it puts the keys on the button
+		if (fieldLabel && sel.id && fieldLabel.htmlFor === sel.id && !fieldLabel.contains(btn)) {
+			fieldLabel.addEventListener('click', function (e) { e.preventDefault(); if (!btn.disabled) btn.focus(); });
+		}
+
+		var menu = null, list = null, find = null, rows = [], active = 0;
+		var choices = function () { return Array.prototype.filter.call(sel.options, function (o) { return !o.hidden; }); };
+		var err = null;
+		function calm() {
+			if (err) { if (err.parentNode) err.parentNode.removeChild(err); err = null; }
+			btn.removeAttribute('aria-invalid');
+			btn.removeAttribute('aria-describedby');
+		}
+		function paint() {
+			var o = sel.options[sel.selectedIndex];
+			face.textContent = o ? o.textContent : '';
+			btn.disabled = sel.disabled;
+			if (err && sel.validity && sel.validity.valid) calm();
+		}
+		function mark() {
+			for (var i = 0; i < list.children.length; i++) {
+				if (i === active) list.children[i].setAttribute('data-active', '');
+				else list.children[i].removeAttribute('data-active');
+			}
+			var on = list.children[active];
+			if (on) {
+				if (find) find.setAttribute('aria-activedescendant', on.id); else btn.setAttribute('aria-activedescendant', on.id);
+				if (on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+			}
+		}
+		function fill() {
+			var q = find ? fold(find.value).trim() : '';
+			rows = choices().filter(function (o) { return !q || fold(o.textContent).indexOf(q) >= 0; });
+			list.textContent = '';
+			rows.forEach(function (o, i) {
+				var li = doc.createElement('li');
+				li.id = id + '-o' + i;
+				li.className = 'ss-select-opt';
+				li.setAttribute('role', 'option');
+				li.setAttribute('aria-selected', o.selected ? 'true' : 'false');
+				if (o.disabled) li.setAttribute('aria-disabled', 'true');
+				// the name in its own box: a long one ends in an ellipsis (its whole name in a title) and never widens the list
+				var text = doc.createElement('span');
+				text.textContent = o.textContent;
+				li.appendChild(text);
+				// only a real move takes the highlight: a list opened under a resting pointer keeps the keyboard's
+				li.addEventListener('pointermove', function (e) { if (e.movementX || e.movementY) { active = i; mark(); } });
+				li.addEventListener('click', function () { pick(i); });
+				list.appendChild(li);
+			});
+			var none = menu.querySelector('.ss-select-none');
+			if (!rows.length && !none) {
+				none = doc.createElement('div');
+				none.className = 'ss-select-none';
+				none.setAttribute('role', 'status');
+				menu.appendChild(none);
+			}
+			if (none) { if (rows.length) none.remove(); else none.textContent = 'No match'; }
+			active = Math.max(0, Math.min(active, rows.length - 1));
+			mark();
+			place();
+			for (var t = 0; t < list.children.length; t++) {
+				var box = list.children[t].firstChild;
+				if (box.scrollWidth > box.clientWidth) list.children[t].title = box.textContent;
+				else list.children[t].removeAttribute('title');
+			}
+		}
+		function place() {
+			if (!menu || !menu.hasAttribute('popover')) return;
+			var a = btn.getBoundingClientRect();
+			// What the screen shows: on a phone the visual viewport (the keyboard, a zoom), else the window.
+			var vv = root.visualViewport;
+			var x0 = vv ? vv.offsetLeft : 0, y0 = vv ? vv.offsetTop : 0;
+			var vw = vv ? vv.width : doc.documentElement.clientWidth, vh = vv ? vv.height : doc.documentElement.clientHeight;
+			menu.style.left = '0px';
+			menu.style.top = '0px';
+			menu.style.maxHeight = '';
+			menu.style.minWidth = Math.round(a.width) + 'px';
+			var h = menu.offsetHeight, w = menu.offsetWidth;
+			var below = y0 + vh - a.bottom - 14, above = a.top - y0 - 14;
+			var down = h <= below || below >= above;
+			var room = Math.min(vh - 16, Math.max(120, down ? below : above));
+			if (h > room) menu.style.maxHeight = Math.floor(room) + 'px';
+			var tall = Math.min(h, room);
+			var left = a.left + w > x0 + vw - 8 ? Math.max(x0 + 8, a.right - w) : Math.max(x0 + 8, a.left);
+			var top = down ? a.bottom + 6 : a.top - 6 - tall;
+			// never off what the screen shows, even when its field is half off it
+			top = Math.max(y0 + 8, Math.min(top, y0 + vh - 8 - tall));
+			menu.style.left = Math.round(left) + 'px';
+			menu.style.top = Math.round(top) + 'px';
+		}
+		function outside(e) { if (!wrap.contains(e.target)) close(false); }
+		function moved(e) { if (!menu || !menu.contains(e.target)) place(); }
+		function open(seed) {
+			if (menu || sel.disabled || !choices().length) return;
+			menu = doc.createElement('div');
+			menu.className = 'ss-select-menu';
+			// A select inside a <label> (the usual way to name a field) makes every click inside the label also click the
+			// field: a picked row would open the list again. A click in the list is the list's own.
+			menu.addEventListener('click', function (e) { if (e.target !== find) e.preventDefault(); });
+			if (typeof menu.showPopover === 'function') menu.setAttribute('popover', 'manual');
+			if (choices().length > FIND_PAST) {
+				var box = doc.createElement('div');
+				box.className = 'ss-select-find';
+				find = doc.createElement('input');
+				find.type = 'search';
+				find.className = 'ss-input';
+				find.placeholder = 'Search';
+				find.autocomplete = 'off';
+				find.setAttribute('aria-label', 'Search');
+				find.setAttribute('aria-controls', id + '-list');
+				find.value = seed || '';
+				find.addEventListener('input', function () { active = 0; fill(); });
+				find.addEventListener('keydown', keys);
+				box.appendChild(find);
+				menu.appendChild(box);
+			}
+			list = doc.createElement('ul');
+			list.id = id + '-list';
+			list.className = 'ss-select-list';
+			list.setAttribute('role', 'listbox');
+			if (by) list.setAttribute('aria-labelledby', by);
+			else if (said) list.setAttribute('aria-label', said);
+			menu.appendChild(list);
+			wrap.appendChild(menu);
+			if (menu.hasAttribute('popover')) {
+				try { menu.showPopover(); } catch (x) { menu.removeAttribute('popover'); }
+			}
+			btn.setAttribute('aria-expanded', 'true');
+			active = 0;
+			fill();
+			if (!seed) {
+				for (var i = 0; i < rows.length; i++) if (rows[i].selected) { active = i; mark(); break; }
+			}
+			if (find) { find.focus(); find.setSelectionRange(find.value.length, find.value.length); }
+			doc.addEventListener('pointerdown', outside);
+			doc.addEventListener('scroll', moved, true);
+			root.addEventListener('resize', place);
+			if (root.visualViewport) { root.visualViewport.addEventListener('resize', place); root.visualViewport.addEventListener('scroll', place); }
+		}
+		function close(refocus) {
+			if (!menu) return;
+			doc.removeEventListener('pointerdown', outside);
+			doc.removeEventListener('scroll', moved, true);
+			root.removeEventListener('resize', place);
+			if (root.visualViewport) { root.visualViewport.removeEventListener('resize', place); root.visualViewport.removeEventListener('scroll', place); }
+			menu.remove();
+			menu = list = find = null;
+			rows = [];
+			btn.setAttribute('aria-expanded', 'false');
+			btn.removeAttribute('aria-activedescendant');
+			if (refocus) btn.focus();
+		}
+		function pick(i) {
+			var o = rows[i];
+			if (!o || o.disabled) return;
+			var was = sel.value;
+			o.selected = true;
+			paint();
+			close(true);
+			if (sel.value !== was) { fire(sel, 'input'); fire(sel, 'change'); }
+		}
+		function keys(e) {
+			var inBox = e.target === find;
+			if (!menu) {
+				if (['ArrowDown', 'ArrowUp', 'Enter', ' '].indexOf(e.key) >= 0) { e.preventDefault(); open(); }
+				else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && choices().length > FIND_PAST) { e.preventDefault(); open(e.key); }
+				return;
+			}
+			var n = rows.length;
+			if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(n - 1, active + 1); mark(); }
+			else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); mark(); }
+			else if (!inBox && e.key === 'Home') { e.preventDefault(); active = 0; mark(); }
+			else if (!inBox && e.key === 'End') { e.preventDefault(); active = n - 1; mark(); }
+			else if (e.key === 'Enter' || (!inBox && e.key === ' ')) { e.preventDefault(); pick(active); }
+			else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+			else if (e.key === 'Tab') close(false);
+			else if (!inBox && e.key.length === 1) {
+				var k = fold(e.key);
+				for (var step = 1; step <= n; step++) {
+					var j = (active + step) % n;
+					if (fold(rows[j].textContent).indexOf(k) === 0) { active = j; mark(); break; }
+				}
+			}
+		}
+		btn.addEventListener('click', function () { if (menu) close(true); else open(); });
+		btn.addEventListener('keydown', keys);
+		// A value set in code (select.value = ..., selectedIndex) shows on the button at once.
+		var proto = root.HTMLSelectElement && root.HTMLSelectElement.prototype;
+		['value', 'selectedIndex'].forEach(function (k) {
+			var d = proto && Object.getOwnPropertyDescriptor(proto, k);
+			if (d && d.set) {
+				Object.defineProperty(sel, k, {
+					configurable: true,
+					get: function () { return d.get.call(sel); },
+					set: function (v) { d.set.call(sel, v); paint(); },
+				});
+			}
+		});
+		sel.addEventListener('change', paint);
+		// Hidden, a required select cannot carry the browser's own message: when its form is sent, the field says it under
+		// itself, and the keys go to its button unless another field the browser refused already has them.
+		watchSends(sel.form);
+		sel.addEventListener('invalid', function (e) {
+			e.preventDefault();
+			if (!sending) return;
+			if (!err) {
+				err = doc.createElement('div');
+				err.className = 'ss-select-error';
+				err.id = id + '-error';
+				wrap.parentNode.insertBefore(err, wrap.nextSibling);
+			}
+			err.textContent = sel.validationMessage;
+			btn.setAttribute('aria-invalid', 'true');
+			btn.setAttribute('aria-describedby', err.id);
+			root.setTimeout(function () {
+				var a = doc.activeElement;
+				var taken = a && a !== doc.body && (a.getAttribute('aria-invalid') === 'true' || (a.matches && a.matches(':invalid')));
+				if (!taken && !btn.disabled) btn.focus();
+			}, 0);
+		});
+		// A form's reset changes the choice without a change event: the button shows it once the reset is done.
+		doc.addEventListener('reset', function (e) {
+			if (sel.form && e.target === sel.form) root.setTimeout(function () { paint(); calm(); }, 0);
+		}, true);
+		if (root.MutationObserver) {
+			new root.MutationObserver(function () { paint(); if (menu) fill(); })
+				.observe(sel, { childList: true, subtree: true, characterData: true, attributes: true });
+		}
+		paint();
+	}
+	function dropdowns() {
+		if (!doc || !doc.querySelectorAll) return;
+		var found = doc.querySelectorAll('select.ss-input');
+		for (var i = 0; i < found.length; i++) dropdown(found[i]);
+	}
+
+	var StudioKit = {
+		version: VERSION,
+		status: status,
+		pill: pill,
+		players: players,
+		flag: flag,
+		flags: FLAGS.slice(),
+		escape: escape,
+		copy: copy,
+		accent: accent,
+		api: api,
+		dropdowns: dropdowns,
+	};
+
+	if (doc && doc.addEventListener) doc.addEventListener('click', onCopyClick);
+	if (doc && doc.addEventListener && doc.querySelectorAll) {
+		// a scroll does not bubble: caught on its way down
+		doc.addEventListener('scroll', onTableScroll, true);
+		markTables();
+		dropdowns();
+		// tables put on the page later (a list drawn after its fetch), and a page still being read
+		if (root.MutationObserver && doc.documentElement) new root.MutationObserver(markSoon).observe(doc.documentElement, { childList: true, subtree: true });
+		if (!sizes && root.addEventListener) root.addEventListener('resize', markSoon);
+	}
+	root.StudioKit = StudioKit;
+	if (typeof module === 'object' && module && module.exports) module.exports = StudioKit;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<!-- End of the starter kit. -->
+<style>
+	main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+	#map { width: 100%; aspect-ratio: 4 / 3; display: block; border-radius: 10px; background: var(--ss-bg-sunk); }
+	#map circle { fill: var(--ss-accent); stroke: var(--ss-bg); stroke-width: 0.004; }
+	#map text { fill: var(--ss-text-2); font: 0.026px var(--ss-font-ui); }
+</style>
+</head>
+<body class="ss-page">
+<main>
+	<div class="ss-row" style="justify-content: space-between">
+		<h1 style="margin: 0">Live player map</h1>
+		<label class="ss-field" style="min-width: 240px">
+			<span class="ss-flabel">Persistent server</span>
+			<select class="ss-input" id="server"></select>
+		</label>
+	</div>
+	<section class="ss-card">
+		<div class="ss-card-head"><h2 id="title">Players</h2><span class="ss-muted" id="updated"></span></div>
+		<svg id="map" viewBox="0 0 1 1" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Where the players are"></svg>
+		<div class="ss-empty" id="empty" hidden><strong>Nobody's position yet</strong><p>The game reports where its players are; until it does, the map stays empty.</p></div>
+	</section>
+	<p class="ss-muted" id="error" role="alert" hidden></p>
+</main>
+<script>
+// Every position comes from a browser token this page's backend makes (GET /token): it reads only, from this website
+// only, for 15 minutes. Positions are the game's own units; the map fits every player in view. Names are game-made
+// text, always set as text, never as HTML.
+let session = null;
+const NS = 'http://www.w3.org/2000/svg';
+
+async function newToken() {
+	const r = await fetch('/token', { cache: 'no-store' });
+	const t = await r.json();
+	if (!r.ok) throw new Error(t.error || 'No browser token');
+	return t;
+}
+
+async function api() {
+	if (!session || Date.parse(session.expires_at) - Date.now() < 60_000) {
+		const t = await newToken();
+		// The token works only at the API location that made it (t.api): the kit calls only there, and if that location
+		// stops answering it asks this page's backend once for a new token, wherever that one is made.
+		const renew = () => newToken().then((n) => ({ token: n.token, api_base: n.api }));
+		session = { ...t, client: StudioKit.api({ token: t.token, base: t.api, renew }) };
+	}
+	return session.client;
+}
+
+async function loadServers() {
+	const { data } = await (await api()).get('/v0/persistent-servers', { limit: 100 });
+	const select = document.getElementById('server');
+	select.replaceChildren(...data.map((s) => {
+		const o = document.createElement('option');
+		o.value = s.id;
+		o.textContent = `${s.name} (${StudioKit.status(s.status).label})`;
+		return o;
+	}));
+	select.onchange = draw;
+}
+
+function el(name, attrs) {
+	const e = document.createElementNS(NS, name);
+	for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+	return e;
+}
+
+async function draw() {
+	const id = document.getElementById('server').value;
+	if (!id) return;
+	try {
+		const { players } = await (await api()).get(`/v0/persistent-servers/${encodeURIComponent(id)}/players`);
+		const placed = players.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+		const map = document.getElementById('map');
+		document.getElementById('empty').hidden = placed.length > 0;
+		document.getElementById('title').textContent = `${StudioKit.players(players.length)} players`;
+		if (placed.length === 0) { map.replaceChildren(); return; }
+		const xs = placed.map((p) => p.x), ys = placed.map((p) => p.y);
+		const minX = Math.min(...xs), minY = Math.min(...ys);
+		const span = Math.max(Math.max(...xs) - minX, Math.max(...ys) - minY, 1);
+		const at = (v, min) => 0.05 + 0.9 * ((v - min) / span);
+		map.replaceChildren(...placed.flatMap((p) => {
+			const cx = at(p.x, minX), cy = 1 - at(p.y, minY); // north up
+			const dot = el('circle', { cx, cy, r: 0.012 });
+			const label = el('text', { x: cx + 0.018, y: cy + 0.008 });
+			label.textContent = p.name ?? p.id;
+			const tip = el('title', {});
+			tip.textContent = `${p.name ?? p.id}${p.team ? `, ${p.team}` : ''}${p.ping_ms != null ? `, ${p.ping_ms} ms` : ''}`;
+			dot.append(tip);
+			return [dot, label];
+		}));
+		document.getElementById('updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+		document.getElementById('error').hidden = true;
+	} catch (e) {
+		const box = document.getElementById('error');
+		box.textContent = `Could not refresh: ${e.message}`;
+		box.hidden = false;
+	}
+}
+
+loadServers().then(draw).catch((e) => {
+	const box = document.getElementById('error');
+	box.textContent = `Could not load: ${e.message}`;
+	box.hidden = false;
+});
+setInterval(draw, 5_000);
+</script>
+</body>
+</html>

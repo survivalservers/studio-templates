@@ -1,0 +1,12 @@
+{
+	"name": "survival-servers-discord-status",
+	"private": true,
+	"type": "module",
+	"description": "A /servers slash command that shows your Survival Servers Studio persistent servers in your Discord.",
+	"license": "Apache-2.0",
+	"engines": { "node": ">=20" },
+	"scripts": {
+		"start": "node server.mjs",
+		"test": "node --test"
+	}
+}

@@ -1,0 +1,12 @@
+{
+	"name": "survival-servers-live-player-map",
+	"private": true,
+	"type": "module",
+	"description": "One page that shows where the players on a Survival Servers Studio persistent server are, as they move.",
+	"license": "Apache-2.0",
+	"engines": { "node": ">=20" },
+	"scripts": {
+		"start": "node server.mjs",
+		"test": "node --test"
+	}
+}
